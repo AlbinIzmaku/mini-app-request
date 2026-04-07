@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Mini Distributed App</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 20px;
+      max-width: 600px;
+      margin: auto;
+    }
+    input, button {
+      padding: 10px;
+      font-size: 16px;
+      margin: 5px 0;
+    }
+    #progress-container {
+      margin-top: 20px;
+      width: 100%;
+      background-color: #eee;
+      border-radius: 5px;
+      overflow: hidden;
+    }
+    #progress-bar {
+      width: 0%;
+      height: 25px;
+      background-color: #4caf50;
+      text-align: center;
+      color: white;
+      line-height: 25px;
+    }
+    #results {
+      margin-top: 10px;
+    }
+    .task {
+      margin: 2px 0;
+    }
+  </style>
+</head>
+<body>
+  <h1>Mini Distributed App</h1>
+  <label>Number of tasks:</label>
+  <input id="number" type="number" placeholder="Enter a number"/>
+  <button onclick="startJob()">Start Job</button>
+
+  <div id="progress-container">
+    <div id="progress-bar">0%</div>
+  </div>
+
+  <div id="results"></div>
+
+<script>
+async function startJob() {
+    const number = parseInt(document.getElementById("number").value);
+    if (!number || number <= 0) {
+        alert("Enter a positive number!");
+        return;
+    }
+
+    // Start job
+    const res = await fetch("http://localhost:8000/start-job/", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({number})
+    });
+    const data = await res.json();
+    const task_ids = data.task_ids;
+
+    if (!task_ids) {
+        alert("Failed to start job!");
+        return;
+    }
+
+    // Setup results
+    const resultsEl = document.getElementById("results");
+    resultsEl.innerHTML = "";
+    task_ids.forEach(task_id => {
+        const div = document.createElement("div");
+        div.className = "task";
+        div.id = task_id;
+        div.textContent = `Task ${task_id}: pending...`;
+        resultsEl.appendChild(div);
+    });
+
+    const progressBar = document.getElementById("progress-bar");
+
+    // Polling function
+    const interval = setInterval(async () => {
+        let completed = 0;
+        for (let id of task_ids) {
+            const r = await fetch(`http://localhost:8000/job-status/${id}`);
+            const statusData = await r.json();
+            const div = document.getElementById(id);
+            div.textContent = `Task ${id}: ${statusData.status}, result: ${statusData.result ?? "?"}`;
+            if (statusData.status === "SUCCESS") completed++;
+        }
+        const percent = Math.round((completed / task_ids.length) * 100);
+        progressBar.style.width = percent + "%";
+        progressBar.textContent = percent + "%";
+
+        if (completed === task_ids.length) {
+            clearInterval(interval);
+        }
+    }, 1000);
+}
+</script>
+</body>
+</html>
